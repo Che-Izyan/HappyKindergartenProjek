@@ -56,7 +56,7 @@ data class StudentInfo(
     @SerialName("ChildFullName") val fullName: String,
     @SerialName("ChildNickname") val nickname: String,
     @SerialName("ChildGender") val gender: String,
-    @SerialName("ChildDateofBirth") val dob: String,
+    @SerialName("ChildDateOfBirth") val dob: String,
     @SerialName("ChildAddress") val address: String,
     @SerialName("ChildReligion") val religion: String,
     @SerialName("ChildNationality") val nationality: String,
@@ -83,11 +83,12 @@ data class ParentInfo(
 data class StudentReport(
     @SerialName("ReportID") val id: Int? = null,
     @SerialName("ReportLiteracy") val literacy: String = "",
-    @SerialName("ReportNumeracy") val numeracy: String = "",
+    @SerialName("ReportNumerracy") val numeracy: String = "",
     @SerialName("ReportSocialSkills") val socialSkills: String = "",
     @SerialName("ReportPhysicalEducation") val physicalEducation: String = "",
     @SerialName("ChildID") val childId: Int? = null,
     // Helper field not in table
+    @kotlinx.serialization.Transient
     val childName: String = ""
 )
 
@@ -96,9 +97,10 @@ data class AttendanceRecord(
     @SerialName("AttendanceID") val id: Int? = null,
     @SerialName("AttendanceDate") val date: String = "",
     @SerialName("AttendanceStatus") val status: String = "",
-    @SerialName("AttendanceRemark") val remarks: String = "-",
+    @SerialName("AttendanceRemarks") val remarks: String = "-",
     @SerialName("ChildID") val childId: Int? = null,
     // Helper field not in table
+    @kotlinx.serialization.Transient
     val childName: String = ""
 )
 
@@ -128,7 +130,7 @@ fun KindergartenApp() {
     val reportList = remember { mutableStateListOf<StudentReport>() }
     val attendanceMap = remember { mutableStateMapOf<String, SnapshotStateList<AttendanceRecord>>() }
     var selectedDate by remember {
-        mutableStateOf(SimpleDateFormat("d/M/yyyy", Locale.getDefault()).format(Date()))
+        mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()))
     }
     
     val coroutineScope = rememberCoroutineScope()
@@ -229,34 +231,45 @@ fun KindergartenApp() {
             onViewParent = { screen = "viewParent" }
         )
 
-        "parentForm" -> ParentFormScreen(
-            parent = if (updateParentIndex >= 0) parentList[updateParentIndex] else null,
-            studentList = studentList,
-            onBack = { screen = "parentMenu" },
-            onSave = { parent ->
-                coroutineScope.launch {
-                    try {
-                        if (updateParentIndex >= 0) {
-                            val id = parentList[updateParentIndex].id
-                            if (id != null) {
-                                SupabaseProvider.client.postgrest["Parent"].update(parent) {
-                                    filter { eq("ParentID", id) }
+        "parentForm" -> {
+            var isSaving by remember { mutableStateOf(false) }
+            var saveError by remember { mutableStateOf("") }
+            ParentFormScreen(
+                parent = if (updateParentIndex >= 0) parentList[updateParentIndex] else null,
+                studentList = studentList,
+                onBack = { screen = "parentMenu" },
+                errorMsgFromParent = saveError,
+                isSaving = isSaving,
+                onSave = { parent ->
+                    coroutineScope.launch {
+                        isSaving = true
+                        saveError = ""
+                        try {
+                            if (updateParentIndex >= 0) {
+                                val id = parentList[updateParentIndex].id
+                                if (id != null) {
+                                    SupabaseProvider.client.postgrest["Parent"].update(parent) {
+                                        filter { eq("ParentID", id) }
+                                    }
+                                    parentList[updateParentIndex] = parent
                                 }
-                                parentList[updateParentIndex] = parent
+                            } else {
+                                val inserted = SupabaseProvider.client.postgrest["Parent"].insert(parent) {
+                                    select()
+                                }.decodeSingle<ParentInfo>()
+                                parentList.add(inserted)
                             }
-                        } else {
-                            val inserted = SupabaseProvider.client.postgrest["Parent"].insert(parent) {
-                                select()
-                            }.decodeSingle<ParentInfo>()
-                            parentList.add(inserted)
+                            screen = "viewParent"
+                        } catch (e: Exception) {
+                            saveError = "Save failed: ${e.message}"
+                            println("SupabaseSave: Parent error: ${e.message}")
+                        } finally {
+                            isSaving = false
                         }
-                        screen = "viewParent"
-                    } catch (e: Exception) {
-                        println("SupabaseSave: Parent error: ${e.message}")
                     }
                 }
-            }
-        )
+            )
+        }
 
         "viewParent" -> ViewParentScreen(
             parentList = parentList,
@@ -292,40 +305,51 @@ fun KindergartenApp() {
             onViewStudents = { screen = "viewChild" }
         )
 
-        "childForm" -> ChildFormScreen(
-            student = if (updateStudentIndex >= 0) studentList[updateStudentIndex] else null,
-            teacherId = currentTeacher?.id ?: 0,
-            onBack = { screen = "childMenu" },
-            onSave = { student ->
-                coroutineScope.launch {
-                    try {
-                        if (updateStudentIndex >= 0) {
-                            val id = studentList[updateStudentIndex].id
-                            if (id != null) {
-                                SupabaseProvider.client.postgrest["Child"].update(student) {
-                                    filter { eq("ChildID", id) }
+        "childForm" -> {
+            var isSaving by remember { mutableStateOf(false) }
+            var saveError by remember { mutableStateOf("") }
+            ChildFormScreen(
+                student = if (updateStudentIndex >= 0) studentList[updateStudentIndex] else null,
+                teacherId = currentTeacher?.id ?: 0,
+                onBack = { screen = "childMenu" },
+                errorMsgFromParent = saveError,
+                isSaving = isSaving,
+                onSave = { student ->
+                    coroutineScope.launch {
+                        isSaving = true
+                        saveError = ""
+                        try {
+                            if (updateStudentIndex >= 0) {
+                                val id = studentList[updateStudentIndex].id
+                                if (id != null) {
+                                    SupabaseProvider.client.postgrest["Child"].update(student) {
+                                        filter { eq("ChildID", id) }
+                                    }
+                                    studentList[updateStudentIndex] = student
+                                    // Local Sync Reports name
+                                    val reportIdx = reportList.indexOfFirst { it.childId == id }
+                                    if (reportIdx >= 0) {
+                                        reportList[reportIdx] = reportList[reportIdx].copy(childName = student.fullName)
+                                    }
                                 }
-                                studentList[updateStudentIndex] = student
-                                // Local Sync Reports name
-                                val reportIdx = reportList.indexOfFirst { it.childId == id }
-                                if (reportIdx >= 0) {
-                                    reportList[reportIdx] = reportList[reportIdx].copy(childName = student.fullName)
-                                }
+                            } else {
+                                val inserted = SupabaseProvider.client.postgrest["Child"].insert(student) {
+                                    select()
+                                }.decodeSingle<StudentInfo>()
+                                studentList.add(inserted)
+                                reportList.add(StudentReport(childId = inserted.id, childName = inserted.fullName))
                             }
-                        } else {
-                            val inserted = SupabaseProvider.client.postgrest["Child"].insert(student) {
-                                select()
-                            }.decodeSingle<StudentInfo>()
-                            studentList.add(inserted)
-                            reportList.add(StudentReport(childId = inserted.id, childName = inserted.fullName))
+                            screen = "viewChild"
+                        } catch (e: Exception) {
+                            saveError = "Save failed: ${e.message}"
+                            println("SupabaseSave: Child error: ${e.message}")
+                        } finally {
+                            isSaving = false
                         }
-                        screen = "viewChild"
-                    } catch (e: Exception) {
-                        println("SupabaseSave: Child error: ${e.message}")
                     }
                 }
-            }
-        )
+            )
+        }
 
         "viewChild" -> ViewChildScreen(
             studentList = studentList,
@@ -357,28 +381,26 @@ fun KindergartenApp() {
             onEdit = { screen = "editReport" }
         )
 
-        "editReport" -> EditReportScreen(
-            reportList = reportList,
-            onCancel = { screen = "report" },
-            onDone = {
-                coroutineScope.launch {
-                    try {
-                        reportList.forEach { report ->
-                            if (report.id != null) {
-                                SupabaseProvider.client.postgrest["Report"].update(report) {
-                                    filter { eq("ReportID", report.id) }
-                                }
-                            } else {
-                                SupabaseProvider.client.postgrest["Report"].insert(report)
+        "editReport" -> {
+            // Create a snapshot of the list to ensure we iterate over the active state
+            val currentReportList = reportList.toList()
+            EditReportScreen(
+                reportList = reportList,
+                onCancel = { screen = "report" },
+                onDone = {
+                    coroutineScope.launch {
+                        try {
+                            currentReportList.forEach { report ->
+                                SupabaseProvider.client.postgrest["Report"].upsert(report)
                             }
+                            screen = "report"
+                        } catch (e: Exception) {
+                            println("Report Error: ${e.message}")
                         }
-                        screen = "report"
-                    } catch (e: Exception) {
-                        println("SupabaseSave: Report error: ${e.message}")
                     }
                 }
-            }
-        )
+            )
+        }
 
         "attendance" -> AttendanceScreen(
             attendanceList = getAttendanceForDate(selectedDate),
@@ -388,31 +410,29 @@ fun KindergartenApp() {
             onEdit = { screen = "editAttendance" }
         )
 
-        "editAttendance" -> EditAttendanceScreen(
-            attendanceList = getAttendanceForDate(selectedDate),
-            selectedDate = selectedDate,
-            onDateChange = { selectedDate = it },
-            onCancel = { screen = "attendance" },
-            onDone = {
-                coroutineScope.launch {
-                    try {
-                        val list = getAttendanceForDate(selectedDate)
-                        list.forEach { record ->
-                             if (record.id != null) {
-                                SupabaseProvider.client.postgrest["Attendance"].update(record) {
-                                    filter { eq("AttendanceID", record.id) }
-                                }
-                            } else {
-                                SupabaseProvider.client.postgrest["Attendance"].insert(record)
+        "editAttendance" -> {
+            val currentAttendanceList = getAttendanceForDate(selectedDate)
+            EditAttendanceScreen(
+                attendanceList = currentAttendanceList,
+                selectedDate = selectedDate,
+                onDateChange = { selectedDate = it },
+                onCancel = { screen = "attendance" },
+                onDone = {
+                    coroutineScope.launch {
+                        try {
+                            // Directly loop through the active UI state list
+                            currentAttendanceList.forEach { record ->
+                                val recordToUpsert = record.copy(date = selectedDate)
+                                SupabaseProvider.client.postgrest["Attendance"].upsert(recordToUpsert)
                             }
+                            screen = "attendance"
+                        } catch (e: Exception) {
+                            println("Attendance Error: ${e.message}")
                         }
-                        screen = "attendance"
-                    } catch (e: Exception) {
-                        println("SupabaseSave: Attendance error: ${e.message}")
                     }
                 }
-            }
-        )
+            )
+        }
     }
 }
 
@@ -743,7 +763,7 @@ fun ChildMenuScreen(onBack: () -> Unit, onAddStudent: () -> Unit, onViewStudents
 }
 
 @Composable
-fun ChildFormScreen(student: StudentInfo?, teacherId: Int, onBack: () -> Unit, onSave: (StudentInfo) -> Unit) {
+fun ChildFormScreen(student: StudentInfo?, teacherId: Int, onBack: () -> Unit, errorMsgFromParent: String = "", isSaving: Boolean = false, onSave: (StudentInfo) -> Unit) {
     var fullName by remember { mutableStateOf(student?.fullName ?: "") }
     var nickname by remember { mutableStateOf(student?.nickname ?: "") }
     var gender by remember { mutableStateOf(student?.gender ?: "") }
@@ -759,8 +779,12 @@ fun ChildFormScreen(student: StudentInfo?, teacherId: Int, onBack: () -> Unit, o
     Column(modifier = Modifier.fillMaxSize().padding(25.dp)) {
         CustomChildHeader(title = "Child Registration", onBack = onBack)
         
-        if (errorMsg.isNotEmpty()) {
-            Text(errorMsg, color = Color.Red, modifier = Modifier.padding(vertical = 8.dp))
+        if (errorMsg.isNotEmpty() || errorMsgFromParent.isNotEmpty()) {
+            Text(if (errorMsg.isNotEmpty()) errorMsg else errorMsgFromParent, color = Color.Red, modifier = Modifier.padding(vertical = 8.dp))
+        }
+
+        if (isSaving) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
         }
 
         LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -769,8 +793,41 @@ fun ChildFormScreen(student: StudentInfo?, teacherId: Int, onBack: () -> Unit, o
                 Text(text = "Personal information", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 ParentTextField(fullName, { fullName = it }, "Full Name")
                 ParentTextField(nickname, { nickname = it }, "Nickname")
-                ParentTextField(gender, { gender = it }, "Gender")
-                ParentTextField(dob, { dob = it }, "Date of Birth")
+                
+                // Gender Selection Row
+                Text(text = "Gender", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Button(
+                        onClick = { gender = "Boy" },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (gender == "Boy") Color(0xFF40C4FF) else Color.LightGray
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Boy", color = if (gender == "Boy") Color.White else Color.Black)
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Button(
+                        onClick = { gender = "Girl" },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (gender == "Girl") Color(0xFFFF80AB) else Color.LightGray
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Girl", color = if (gender == "Girl") Color.White else Color.Black)
+                    }
+                }
+
+                // Date of Birth with Placeholder
+                OutlinedTextField(
+                    value = dob,
+                    onValueChange = { dob = it },
+                    label = { Text("Date of Birth") },
+                    placeholder = { Text("YYYY-MM-DD") },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    singleLine = true
+                )
+
                 ParentTextField(address, { address = it }, "Address")
                 ParentTextField(religion, { religion = it }, "Religion")
                 ParentTextField(nationality, { nationality = it }, "Nationality")
@@ -790,8 +847,11 @@ fun ChildFormScreen(student: StudentInfo?, teacherId: Int, onBack: () -> Unit, o
             }
             Button(
                 onClick = {
+                    val dateRegex = """\d{4}-\d{2}-\d{2}""".toRegex()
                     if (fullName.isBlank() || nickname.isBlank() || gender.isBlank() || dob.isBlank() || className.isBlank()) {
                         errorMsg = "Please fill in all required fields"
+                    } else if (!dateRegex.matches(dob)) {
+                        errorMsg = "Date of Birth must be in YYYY-MM-DD format"
                     } else {
                         onSave(StudentInfo(
                             id = student?.id,
@@ -811,7 +871,8 @@ fun ChildFormScreen(student: StudentInfo?, teacherId: Int, onBack: () -> Unit, o
                 },
                 shape = RoundedCornerShape(20.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
-                modifier = Modifier.width(140.dp)
+                modifier = Modifier.width(140.dp),
+                enabled = !isSaving
             ) {
                 Text(if (student == null) "Register" else "Update", color = Color.White)
             }
@@ -860,7 +921,7 @@ fun StudentCard(student: StudentInfo, onUpdate: () -> Unit, onDelete: () -> Unit
 }
 
 @Composable
-fun ParentFormScreen(parent: ParentInfo?, studentList: List<StudentInfo>, onBack: () -> Unit, onSave: (ParentInfo) -> Unit) {
+fun ParentFormScreen(parent: ParentInfo?, studentList: List<StudentInfo>, onBack: () -> Unit, errorMsgFromParent: String = "", isSaving: Boolean = false, onSave: (ParentInfo) -> Unit) {
     var name by remember { mutableStateOf(parent?.name ?: "") }
     var phone by remember { mutableStateOf(parent?.phoneNumber ?: "") }
     var address by remember { mutableStateOf(parent?.address ?: "") }
@@ -871,17 +932,27 @@ fun ParentFormScreen(parent: ParentInfo?, studentList: List<StudentInfo>, onBack
     var selectedStudentId by remember { mutableStateOf(parent?.childId) }
     var expanded by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
+
+    val filteredStudents = studentList.filter {
+        it.fullName.contains(searchQuery, ignoreCase = true)
+    }
 
     Column(modifier = Modifier.fillMaxSize().padding(25.dp)) {
         Header(title = "Parent/Guardian", onBack = onBack)
         
-        if (errorMsg.isNotEmpty()) {
-            Text(errorMsg, color = Color.Red, modifier = Modifier.padding(vertical = 8.dp))
+        if (errorMsg.isNotEmpty() || errorMsgFromParent.isNotEmpty()) {
+            Text(if (errorMsg.isNotEmpty()) errorMsg else errorMsgFromParent, color = Color.Red, modifier = Modifier.padding(vertical = 8.dp))
+        }
+
+        if (isSaving) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
         }
 
         Text(text = if (parent == null) "Add Parent" else "Update Parent", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(vertical = 16.dp))
         LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
             item {
+                // Searchable Dropdown Field
                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     OutlinedTextField(
                         value = studentList.find { it.id == selectedStudentId }?.fullName ?: "Select Child",
@@ -889,17 +960,48 @@ fun ParentFormScreen(parent: ParentInfo?, studentList: List<StudentInfo>, onBack
                         readOnly = true,
                         label = { Text("Associated Child") },
                         modifier = Modifier.fillMaxWidth().clickable { expanded = true },
+                        trailingIcon = {
+                            IconButton(onClick = { expanded = true }) {
+                                Icon(painter = painterResource(android.R.drawable.arrow_down_float), contentDescription = "Dropdown")
+                            }
+                        },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MaterialTheme.colorScheme.primary,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outline
                         )
                     )
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        studentList.forEach { student ->
-                            DropdownMenuItem(text = { Text(student.fullName) }, onClick = {
-                                selectedStudentId = student.id
-                                expanded = false
-                            })
+                    
+                    DropdownMenu(
+                        expanded = expanded, 
+                        onDismissRequest = { expanded = false },
+                        modifier = Modifier.fillMaxWidth(0.85f).heightIn(max = 300.dp)
+                    ) {
+                        // Search bar inside dropdown
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            label = { Text("Search student...") },
+                            modifier = Modifier.fillMaxWidth().padding(8.dp),
+                            singleLine = true
+                        )
+                        
+                        if (filteredStudents.isEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("No students found") },
+                                onClick = { },
+                                enabled = false
+                            )
+                        }
+                        
+                        filteredStudents.forEach { student ->
+                            DropdownMenuItem(
+                                text = { Text(student.fullName) }, 
+                                onClick = {
+                                    selectedStudentId = student.id
+                                    searchQuery = ""
+                                    expanded = false
+                                }
+                            )
                         }
                     }
                 }
@@ -932,7 +1034,7 @@ fun ParentFormScreen(parent: ParentInfo?, studentList: List<StudentInfo>, onBack
                         childId = selectedStudentId
                     ))
                 }
-            }) { 
+            }, enabled = !isSaving) {
                 Text(if (parent == null) "Register" else "Update") 
             }
             Button(onClick = onBack) { Text("Cancel") }
@@ -1089,6 +1191,7 @@ fun EditReportScreen(reportList: MutableList<StudentReport>, onCancel: () -> Uni
 fun ReportTable(reportList: List<StudentReport>, editable: Boolean) {
     Column(modifier = Modifier.fillMaxWidth().border(1.dp, Color.Black)) {
         Row(modifier = Modifier.fillMaxWidth().background(Color.LightGray)) {
+            TableCell("Child ID", Modifier.weight(0.5f), isHeader = true)
             TableCell("Name", Modifier.weight(1.5f), isHeader = true)
             TableCell("Literacy", Modifier.weight(1f), isHeader = true)
             TableCell("Numeracy", Modifier.weight(1f), isHeader = true)
@@ -1097,18 +1200,53 @@ fun ReportTable(reportList: List<StudentReport>, editable: Boolean) {
         }
         reportList.forEachIndexed { index, student ->
             Row(modifier = Modifier.fillMaxWidth()) {
+                TableCell(student.childId?.toString() ?: "-", Modifier.weight(0.5f))
                 TableCell(student.childName, Modifier.weight(1.5f))
                 if (editable && reportList is MutableList<StudentReport>) {
-                    MarkField(student.literacy, Modifier.weight(1f)) { reportList[index] = student.copy(literacy = it) }
-                    MarkField(student.numeracy, Modifier.weight(1f)) { reportList[index] = student.copy(numeracy = it) }
-                    MarkField(student.socialSkills, Modifier.weight(1f)) { reportList[index] = student.copy(socialSkills = it) }
-                    MarkField(student.physicalEducation, Modifier.weight(1f)) { reportList[index] = student.copy(physicalEducation = it) }
+                    GradeDropdownCell(student.literacy, Modifier.weight(1f)) { 
+                        reportList[index] = student.copy(literacy = it) 
+                    }
+                    GradeDropdownCell(student.numeracy, Modifier.weight(1f)) { 
+                        reportList[index] = student.copy(numeracy = it) 
+                    }
+                    GradeDropdownCell(student.socialSkills, Modifier.weight(1f)) { 
+                        reportList[index] = student.copy(socialSkills = it) 
+                    }
+                    GradeDropdownCell(student.physicalEducation, Modifier.weight(1f)) { 
+                        reportList[index] = student.copy(physicalEducation = it) 
+                    }
                 } else {
                     TableCell(student.literacy, Modifier.weight(1f))
                     TableCell(student.numeracy, Modifier.weight(1f))
                     TableCell(student.socialSkills, Modifier.weight(1f))
                     TableCell(student.physicalEducation, Modifier.weight(1f))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun GradeDropdownCell(currentGrade: String, modifier: Modifier = Modifier, onGradeChange: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val options = listOf("A", "B", "C")
+    
+    Box(modifier = modifier
+        .border(0.5.dp, Color.Black)
+        .height(55.dp)
+        .clickable { expanded = true },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = currentGrade.ifEmpty { "-" }, style = MaterialTheme.typography.bodySmall)
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    onClick = {
+                        onGradeChange(option)
+                        expanded = false
+                    }
+                )
             }
         }
     }
@@ -1130,7 +1268,21 @@ fun AttendanceScreen(attendanceList: List<AttendanceRecord>, selectedDate: Strin
     var showDatePicker by remember { mutableStateOf(false) }
     val datePickerState = rememberDatePickerState()
     if (showDatePicker) {
-        DatePickerDialog(onDismissRequest = { showDatePicker = false }, confirmButton = { TextButton(onClick = { val date = datePickerState.selectedDateMillis?.let { SimpleDateFormat("d/M/yyyy", Locale.getDefault()).format(Date(it)) } ?: selectedDate; onDateChange(date); showDatePicker = false }) { Text("OK") } }, dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }) { DatePicker(state = datePickerState) }
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false }, 
+            confirmButton = { 
+                TextButton(onClick = { 
+                    val date = datePickerState.selectedDateMillis?.let { 
+                        SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(it)) 
+                    } ?: selectedDate
+                    onDateChange(date)
+                    showDatePicker = false 
+                }) { Text("OK") } 
+            }, 
+            dismissButton = { 
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } 
+            }
+        ) { DatePicker(state = datePickerState) }
     }
     Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
         Header(title = "Attendance\n& Daily Record", onBack = onBack)
@@ -1152,7 +1304,21 @@ fun EditAttendanceScreen(attendanceList: MutableList<AttendanceRecord>, selected
     var showDatePicker by remember { mutableStateOf(false) }
     val datePickerState = rememberDatePickerState()
     if (showDatePicker) {
-        DatePickerDialog(onDismissRequest = { showDatePicker = false }, confirmButton = { TextButton(onClick = { val date = datePickerState.selectedDateMillis?.let { SimpleDateFormat("d/M/yyyy", Locale.getDefault()).format(Date(it)) } ?: selectedDate; onDateChange(date); showDatePicker = false }) { Text("OK") } }, dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }) { DatePicker(state = datePickerState) }
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false }, 
+            confirmButton = { 
+                TextButton(onClick = { 
+                    val date = datePickerState.selectedDateMillis?.let { 
+                        SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(it)) 
+                    } ?: selectedDate
+                    onDateChange(date)
+                    showDatePicker = false 
+                }) { Text("OK") } 
+            }, 
+            dismissButton = { 
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } 
+            }
+        ) { DatePicker(state = datePickerState) }
     }
     Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
         Header(title = "Attendance\n& Daily Record", onBack = onCancel)
@@ -1178,20 +1344,52 @@ fun AttendanceTable(attendanceList: List<AttendanceRecord>, editable: Boolean) {
     val headerBlue = Color(0xFF4FC3F7)
     Column(modifier = Modifier.fillMaxWidth().border(1.dp, Color.Black)) {
         Row(modifier = Modifier.fillMaxWidth().background(headerBlue)) {
+            TableCell("Child ID", Modifier.weight(0.5f), isHeader = true)
             TableCell("Name", Modifier.weight(1.2f), isHeader = true)
             TableCell("Status", Modifier.weight(0.8f), isHeader = true)
             TableCell("Remarks", Modifier.weight(1.5f), isHeader = true)
         }
         attendanceList.forEachIndexed { index, record ->
             Row(modifier = Modifier.fillMaxWidth()) {
+                TableCell(record.childId?.toString() ?: "-", Modifier.weight(0.5f))
                 TableCell(record.childName, Modifier.weight(1.2f))
                 if (editable && attendanceList is MutableList<AttendanceRecord>) {
-                    MarkField(record.status, Modifier.weight(0.8f)) { attendanceList[index] = record.copy(status = it) }
-                    MarkField(record.remarks, Modifier.weight(1.5f)) { attendanceList[index] = record.copy(remarks = it) }
+                    StatusDropdownCell(record.status, Modifier.weight(0.8f)) { 
+                        attendanceList[index] = record.copy(status = it) 
+                    }
+                    MarkField(record.remarks, Modifier.weight(1.5f)) { 
+                        attendanceList[index] = record.copy(remarks = it) 
+                    }
                 } else {
                     TableCell(record.status, Modifier.weight(0.8f))
                     TableCell(record.remarks, Modifier.weight(1.5f))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun StatusDropdownCell(currentStatus: String, modifier: Modifier = Modifier, onStatusChange: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val options = listOf("present", "absent", "late")
+    
+    Box(modifier = modifier
+        .border(0.5.dp, Color.Black)
+        .height(55.dp)
+        .clickable { expanded = true },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = currentStatus.ifEmpty { "Select" }, style = MaterialTheme.typography.bodySmall)
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    onClick = {
+                        onStatusChange(option)
+                        expanded = false
+                    }
+                )
             }
         }
     }
