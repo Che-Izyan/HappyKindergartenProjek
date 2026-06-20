@@ -331,6 +331,13 @@ fun KindergartenApp() {
                                     if (reportIdx >= 0) {
                                         reportList[reportIdx] = reportList[reportIdx].copy(childName = student.fullName)
                                     }
+                                    // Local Sync Attendance name
+                                    attendanceMap.forEach { (_, list) ->
+                                        val attendanceIdx = list.indexOfFirst { it.childId == id }
+                                        if (attendanceIdx >= 0) {
+                                            list[attendanceIdx] = list[attendanceIdx].copy(childName = student.fullName)
+                                        }
+                                    }
                                 }
                             } else {
                                 val inserted = SupabaseProvider.client.postgrest["Child"].insert(student) {
@@ -338,6 +345,10 @@ fun KindergartenApp() {
                                 }.decodeSingle<StudentInfo>()
                                 studentList.add(inserted)
                                 reportList.add(StudentReport(childId = inserted.id, childName = inserted.fullName))
+                                // Add to cached attendance maps
+                                attendanceMap.forEach { (date, list) ->
+                                    list.add(AttendanceRecord(childId = inserted.id, childName = inserted.fullName, date = date))
+                                }
                             }
                             screen = "viewChild"
                         } catch (e: Exception) {
@@ -359,14 +370,34 @@ fun KindergartenApp() {
                 screen = "childForm"
             },
             onDelete = { index ->
+                val id = studentList[index].id
                 coroutineScope.launch {
                     try {
-                        val id = studentList[index].id
                         if (id != null) {
+                            // 1. Delete associated Parent records
+                            SupabaseProvider.client.postgrest["Parent"].delete {
+                                filter { eq("ChildID", id) }
+                            }
+                            // 2. Delete associated Report records
+                            SupabaseProvider.client.postgrest["Report"].delete {
+                                filter { eq("ChildID", id) }
+                            }
+                            // 3. Delete associated Attendance records
+                            SupabaseProvider.client.postgrest["Attendance"].delete {
+                                filter { eq("ChildID", id) }
+                            }
+                            // 4. Delete the Child record
                             SupabaseProvider.client.postgrest["Child"].delete {
                                 filter { eq("ChildID", id) }
                             }
-                            studentList.removeAt(index)
+                            
+                            // 5. Update Local State
+                            studentList.removeIf { it.id == id }
+                            parentList.removeAll { it.childId == id }
+                            reportList.removeAll { it.childId == id }
+                            attendanceMap.forEach { (_, list) ->
+                                list.removeAll { it.childId == id }
+                            }
                         }
                     } catch (e: Exception) {
                         println("SupabaseDelete: Child error: ${e.message}")
@@ -1047,54 +1078,33 @@ fun DeleteConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            Button(
+            TextButton(
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE57373)),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.width(100.dp)
+                modifier = Modifier.padding(8.dp)
             ) {
-                Text("Delete", color = Color.White)
+                Text("Delete", color = Color(0xFFE57373), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            Button(
+            TextButton(
                 onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB0BEC5)),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.width(100.dp)
+                modifier = Modifier.padding(8.dp)
             ) {
-                Text("Cancel", color = Color.White)
+                Text("Cancel", color = Color.Gray)
             }
         },
         title = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(70.dp)
-                        .border(3.dp, Color(0xFFE57373), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "✕",
-                        color = Color(0xFFE57373),
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Light
-                    )
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "Are you sure?",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            Text(
+                text = "Delete Student Record?",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
         },
         text = {
             Text(
-                text = "Do you really want to delete these records? This process cannot be undone.",
+                text = "This will permanently remove the child and all associated parent, report, and attendance records. This process cannot be undone.",
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
