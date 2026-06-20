@@ -754,9 +754,15 @@ fun ChildFormScreen(student: StudentInfo?, teacherId: Int, onBack: () -> Unit, o
     var allergies by remember { mutableStateOf(student?.allergies ?: "") }
     var chronicIllnesses by remember { mutableStateOf(student?.chronicIllnesses ?: "") }
     var className by remember { mutableStateOf(student?.className ?: "") }
+    var errorMsg by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize().padding(25.dp)) {
         CustomChildHeader(title = "Child Registration", onBack = onBack)
+        
+        if (errorMsg.isNotEmpty()) {
+            Text(errorMsg, color = Color.Red, modifier = Modifier.padding(vertical = 8.dp))
+        }
+
         LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
             item {
                 Spacer(modifier = Modifier.height(16.dp))
@@ -784,20 +790,24 @@ fun ChildFormScreen(student: StudentInfo?, teacherId: Int, onBack: () -> Unit, o
             }
             Button(
                 onClick = {
-                    onSave(StudentInfo(
-                        id = student?.id,
-                        fullName = fullName,
-                        nickname = nickname,
-                        gender = gender,
-                        dob = dob,
-                        address = address,
-                        religion = religion,
-                        nationality = nationality,
-                        allergies = allergies,
-                        chronicIllnesses = chronicIllnesses,
-                        className = className,
-                        teacherId = teacherId
-                    ))
+                    if (fullName.isBlank() || nickname.isBlank() || gender.isBlank() || dob.isBlank() || className.isBlank()) {
+                        errorMsg = "Please fill in all required fields"
+                    } else {
+                        onSave(StudentInfo(
+                            id = student?.id,
+                            fullName = fullName,
+                            nickname = nickname,
+                            gender = gender,
+                            dob = dob,
+                            address = address,
+                            religion = religion,
+                            nationality = nationality,
+                            allergies = allergies,
+                            chronicIllnesses = chronicIllnesses,
+                            className = className,
+                            teacherId = teacherId
+                        ))
+                    }
                 },
                 shape = RoundedCornerShape(20.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
@@ -860,9 +870,15 @@ fun ParentFormScreen(parent: ParentInfo?, studentList: List<StudentInfo>, onBack
     var relation by remember { mutableStateOf(parent?.relation ?: "") }
     var selectedStudentId by remember { mutableStateOf(parent?.childId) }
     var expanded by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize().padding(25.dp)) {
         Header(title = "Parent/Guardian", onBack = onBack)
+        
+        if (errorMsg.isNotEmpty()) {
+            Text(errorMsg, color = Color.Red, modifier = Modifier.padding(vertical = 8.dp))
+        }
+
         Text(text = if (parent == null) "Add Parent" else "Update Parent", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(vertical = 16.dp))
         LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
             item {
@@ -873,10 +889,9 @@ fun ParentFormScreen(parent: ParentInfo?, studentList: List<StudentInfo>, onBack
                         readOnly = true,
                         label = { Text("Associated Child") },
                         modifier = Modifier.fillMaxWidth().clickable { expanded = true },
-                        enabled = false,
                         colors = OutlinedTextFieldDefaults.colors(
-                            disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                            disabledBorderColor = MaterialTheme.colorScheme.outline
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
                         )
                     )
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -900,18 +915,26 @@ fun ParentFormScreen(parent: ParentInfo?, studentList: List<StudentInfo>, onBack
         Spacer(modifier = Modifier.height(12.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             Button(onClick = {
-                onSave(ParentInfo(
-                    id = parent?.id,
-                    name = name,
-                    phoneNumber = phone,
-                    address = address,
-                    email = email,
-                    occupation = occupation,
-                    officeNumber = officePhone,
-                    relation = relation,
-                    childId = selectedStudentId
-                ))
-            }, enabled = selectedStudentId != null) { Text(if (parent == null) "Register" else "Update") }
+                if (selectedStudentId == null) {
+                    errorMsg = "Please select an associated child"
+                } else if (name.isBlank() || phone.isBlank() || relation.isBlank()) {
+                    errorMsg = "Please fill in all required fields"
+                } else {
+                    onSave(ParentInfo(
+                        id = parent?.id,
+                        name = name,
+                        phoneNumber = phone,
+                        address = address,
+                        email = email,
+                        occupation = occupation,
+                        officeNumber = officePhone,
+                        relation = relation,
+                        childId = selectedStudentId
+                    ))
+                }
+            }) { 
+                Text(if (parent == null) "Register" else "Update") 
+            }
             Button(onClick = onBack) { Text("Cancel") }
         }
     }
