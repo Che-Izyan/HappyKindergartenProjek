@@ -78,6 +78,7 @@ data class ParentInfo(
     @SerialName("ChildID") val childId: Int? = null
 )
 
+// CR-03: one Report row per child - UNIQUE ("ChildID"), see migration 002
 @Serializable
 data class StudentReport(
     @SerialName("ReportID") val id: Int? = null,
@@ -91,6 +92,7 @@ data class StudentReport(
     val childName: String = ""
 )
 
+// CR-03: one Attendance row per child per date - UNIQUE ("ChildID", "AttendanceDate"), see migration 002
 @Serializable
 data class AttendanceRecord(
     @SerialName("AttendanceID") val id: Int? = null,
@@ -181,6 +183,32 @@ fun KindergartenApp() {
             }
         }
         return list
+    }
+
+    // CR-03: load attendance already saved in Supabase for the selected date,
+    // so saved records are shown again after logout / restart
+    LaunchedEffect(selectedDate, studentList.size) {
+        val childIds = studentList.mapNotNull { it.id }
+        if (childIds.isEmpty()) return@LaunchedEffect
+        try {
+            val saved = SupabaseProvider.client.postgrest["Attendance"]
+                .select {
+                    filter {
+                        eq("AttendanceDate", selectedDate)
+                        isIn("ChildID", childIds)
+                    }
+                }
+                .decodeList<AttendanceRecord>()
+            val list = getAttendanceForDate(selectedDate)
+            saved.forEach { record ->
+                val name = studentList.firstOrNull { it.id == record.childId }?.fullName ?: ""
+                val index = list.indexOfFirst { it.childId == record.childId }
+                if (index >= 0) list[index] = record.copy(childName = name)
+                else list.add(record.copy(childName = name))
+            }
+        } catch (e: Exception) {
+            println("SupabaseFetch: Attendance error: ${e.message}")
+        }
     }
 
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -412,16 +440,23 @@ fun KindergartenApp() {
         )
 
         "editReport" -> {
-            // Create a snapshot of the list to ensure we iterate over the active state
-            val currentReportList = reportList.toList()
             EditReportScreen(
                 reportList = reportList,
                 onCancel = { screen = "report" },
                 onDone = {
                     coroutineScope.launch {
                         try {
-                            currentReportList.forEach { report ->
-                                SupabaseProvider.client.postgrest["Report"].upsert(report)
+                            // CR-03: upsert on ChildID (unique since migration 002) so saving
+                            // again updates the same row, then keep the returned ReportID
+                            for (index in reportList.indices) {
+                                val report = reportList[index]
+                                val saved = SupabaseProvider.client.postgrest["Report"]
+                                    .upsert(report) {
+                                        onConflict = "ChildID"
+                                        select()
+                                    }
+                                    .decodeSingle<StudentReport>()
+                                reportList[index] = saved.copy(childName = report.childName)
                             }
                             screen = "report"
                         } catch (e: Exception) {
@@ -450,10 +485,17 @@ fun KindergartenApp() {
                 onDone = {
                     coroutineScope.launch {
                         try {
-                            // Directly loop through the active UI state list
-                            currentAttendanceList.forEach { record ->
-                                val recordToUpsert = record.copy(date = selectedDate)
-                                SupabaseProvider.client.postgrest["Attendance"].upsert(recordToUpsert)
+                            // CR-03: upsert on (ChildID, AttendanceDate) (unique since migration 002)
+                            // so saving again updates the same row, then keep the returned AttendanceID
+                            for (index in currentAttendanceList.indices) {
+                                val record = currentAttendanceList[index]
+                                val saved = SupabaseProvider.client.postgrest["Attendance"]
+                                    .upsert(record.copy(date = selectedDate)) {
+                                        onConflict = "ChildID,AttendanceDate"
+                                        select()
+                                    }
+                                    .decodeSingle<AttendanceRecord>()
+                                currentAttendanceList[index] = saved.copy(childName = record.childName)
                             }
                             screen = "attendance"
                         } catch (e: Exception) {
