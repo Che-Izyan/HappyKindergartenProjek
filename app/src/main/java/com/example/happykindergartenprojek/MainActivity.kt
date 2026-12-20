@@ -30,78 +30,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.happykindergartenprojek.model.AttendanceRecord
+import com.example.happykindergartenprojek.model.ParentInfo
+import com.example.happykindergartenprojek.model.StudentInfo
+import com.example.happykindergartenprojek.model.StudentReport
+import com.example.happykindergartenprojek.model.Teacher
 import com.example.happykindergartenprojek.ui.theme.HappyKindergartenProjekTheme
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import kotlinx.coroutines.launch
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import java.text.SimpleDateFormat
 import java.util.*
-
-// --- Data Models matching DB Schema ---
-
-@Serializable
-data class Teacher(
-    @SerialName("TeacherID") val id: Int? = null,
-    @SerialName("TeacherName") val name: String,
-    @SerialName("TeacherEmail") val email: String,
-    @SerialName("TeacherPassword") val password: String
-)
-
-@Serializable
-data class StudentInfo(
-    @SerialName("ChildID") val id: Int? = null,
-    @SerialName("ChildFullName") val fullName: String,
-    @SerialName("ChildNickname") val nickname: String,
-    @SerialName("ChildGender") val gender: String,
-    @SerialName("ChildDateOfBirth") val dob: String,
-    @SerialName("ChildAddress") val address: String,
-    @SerialName("ChildReligion") val religion: String,
-    @SerialName("ChildNationality") val nationality: String,
-    @SerialName("ChildAllergies") val allergies: String,
-    @SerialName("ChildChronicIllness") val chronicIllnesses: String,
-    @SerialName("ChildClass") val className: String,
-    @SerialName("TeacherID") val teacherId: Int? = null
-)
-
-@Serializable
-data class ParentInfo(
-    @SerialName("ParentID") val id: Int? = null,
-    @SerialName("ParentName") val name: String,
-    @SerialName("ParentPhoneNumber") val phoneNumber: String,
-    @SerialName("ParentAddress") val address: String,
-    @SerialName("ParentEmail") val email: String,
-    @SerialName("ParentOccupation") val occupation: String = "",
-    @SerialName("ParentOfficeNumber") val officeNumber: String = "",
-    @SerialName("Relation") val relation: String,
-    @SerialName("ChildID") val childId: Int? = null
-)
-
-@Serializable
-data class StudentReport(
-    @SerialName("ReportID") val id: Int? = null,
-    @SerialName("ReportLiteracy") val literacy: String = "",
-    @SerialName("ReportNumerracy") val numeracy: String = "",
-    @SerialName("ReportSocialSkills") val socialSkills: String = "",
-    @SerialName("ReportPhysicalEducation") val physicalEducation: String = "",
-    @SerialName("ChildID") val childId: Int? = null,
-    // Helper field not in table
-    @kotlinx.serialization.Transient
-    val childName: String = ""
-)
-
-@Serializable
-data class AttendanceRecord(
-    @SerialName("AttendanceID") val id: Int? = null,
-    @SerialName("AttendanceDate") val date: String = "",
-    @SerialName("AttendanceStatus") val status: String = "",
-    @SerialName("AttendanceRemarks") val remarks: String = "-",
-    @SerialName("ChildID") val childId: Int? = null,
-    // Helper field not in table
-    @kotlinx.serialization.Transient
-    val childName: String = ""
-)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
