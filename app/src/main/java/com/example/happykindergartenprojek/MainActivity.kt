@@ -1194,12 +1194,26 @@ fun ParentCard(parent: ParentInfo, childName: String, onUpdate: () -> Unit, onDe
 
 @Composable
 fun ReportScreen(reportList: List<StudentReport>, onBack: () -> Unit, onEdit: () -> Unit) {
+    // CR-02: search text typed by the teacher
+    var searchQuery by remember { mutableStateOf("") }
+    // CR-02: show only children whose name contains the search text (case-insensitive)
+    val filteredReports = reportList.filter { it.childName.contains(searchQuery.trim(), ignoreCase = true) }
+
     Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
         Header(title = "Progress & Report", onBack = onBack)
         Spacer(modifier = Modifier.height(16.dp))
-        OutlinedTextField(value = "", onValueChange = {}, label = { Text("Search student") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            label = { Text("Search student") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
         Spacer(modifier = Modifier.height(16.dp))
-        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) { ReportTable(reportList = reportList, editable = false) }
+        if (filteredReports.isEmpty() && searchQuery.isNotBlank()) {
+            Text("No student found for \"$searchQuery\"", color = Color.Gray)
+        }
+        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) { ReportTable(reportList = filteredReports, editable = false) }
         Spacer(modifier = Modifier.height(16.dp))
         Button(onClick = onEdit, modifier = Modifier.align(Alignment.End)) { Text("Edit") }
     }
