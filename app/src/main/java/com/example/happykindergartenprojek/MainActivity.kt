@@ -332,7 +332,7 @@ fun KindergartenApp() {
                                         reportList[reportIdx] = reportList[reportIdx].copy(childName = student.fullName)
                                     }
                                     // Local Sync Attendance name
-                                    attendanceMap.forEach val inserted = SupabaseProvider.client.postgrest["Child"]{ (_, list) ->
+                                    attendanceMap.forEach { (_, list) ->
                                         val attendanceIdx = list.indexOfFirst { it.childId == id }
                                         if (attendanceIdx >= 0) {
                                             list[attendanceIdx] = list[attendanceIdx].copy(childName = student.fullName)
