@@ -332,7 +332,7 @@ fun KindergartenApp() {
                                         reportList[reportIdx] = reportList[reportIdx].copy(childName = student.fullName)
                                     }
                                     // Local Sync Attendance name
-                                    attendanceMap.forEach { (_, list) ->
+                                    attendanceMap.forEach val inserted = SupabaseProvider.client.postgrest["Child"]{ (_, list) ->
                                         val attendanceIdx = list.indexOfFirst { it.childId == id }
                                         if (attendanceIdx >= 0) {
                                             list[attendanceIdx] = list[attendanceIdx].copy(childName = student.fullName)
@@ -761,8 +761,22 @@ fun ParentMenuScreen(onBack: () -> Unit, onAddParent: () -> Unit, onViewParent: 
         Header(title = "Parent/Guardian", onBack = onBack)
         Spacer(modifier = Modifier.height(170.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Button(onClick = onAddParent, modifier = Modifier.size(130.dp)) { Text("Add\nParent") }
-            Button(onClick = onViewParent, modifier = Modifier.size(130.dp)) { Text("View All\nParent") }
+            Button(
+                onClick = onAddParent,
+                shape = RoundedCornerShape(24.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB2FF59)),
+                modifier = Modifier.size(width = 160.dp, height = 150.dp)
+            ) {
+                Text(text = "Add\nParent", color = Color.Black, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            }
+            Button(
+                onClick = onViewParent,
+                shape = RoundedCornerShape(24.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF40C4FF)),
+                modifier = Modifier.size(width = 160.dp, height = 150.dp)
+            ) {
+                Text(text = "View All\nParent", color = Color.Black, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            }
         }
     }
 }
@@ -916,7 +930,12 @@ fun ViewChildScreen(studentList: List<StudentInfo>, onBack: () -> Unit, onUpdate
     var showDialog by remember { mutableStateOf(false) }
     var deleteIndex by remember { mutableIntStateOf(-1) }
     if (showDialog) {
-        DeleteConfirmationDialog(onConfirm = { if (deleteIndex >= 0) onDelete(deleteIndex); showDialog = false }, onDismiss = { showDialog = false })
+        DeleteConfirmationDialog(
+            title = "Delete Student Record?",
+            message = "This will permanently remove the child and all associated parent, report, and attendance records. This process cannot be undone.",
+            onConfirm = { if (deleteIndex >= 0) onDelete(deleteIndex); showDialog = false }, 
+            onDismiss = { showDialog = false }
+        )
     }
     Column(modifier = Modifier.fillMaxSize().padding(15.dp)) {
         CustomChildHeader(title = "Child Registration", onBack = onBack)
@@ -1074,7 +1093,7 @@ fun ParentFormScreen(parent: ParentInfo?, studentList: List<StudentInfo>, onBack
 }
 
 @Composable
-fun DeleteConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun DeleteConfirmationDialog(title: String, message: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -1095,7 +1114,7 @@ fun DeleteConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         },
         title = {
             Text(
-                text = "Delete Student Record?",
+                text = title,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -1104,7 +1123,7 @@ fun DeleteConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         },
         text = {
             Text(
-                text = "This will permanently remove the child and all associated parent, report, and attendance records. This process cannot be undone.",
+                text = message,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1136,7 +1155,12 @@ fun ViewParentScreen(parentList: List<ParentInfo>, studentList: List<StudentInfo
     var showDialog by remember { mutableStateOf(false) }
     var deleteIndex by remember { mutableIntStateOf(-1) }
     if (showDialog) {
-        DeleteConfirmationDialog(onConfirm = { if (deleteIndex >= 0) onDelete(deleteIndex); showDialog = false }, onDismiss = { showDialog = false })
+        DeleteConfirmationDialog(
+            title = "Delete Parent Record?",
+            message = "This will permanently remove the parent/guardian information. This process cannot be undone.",
+            onConfirm = { if (deleteIndex >= 0) onDelete(deleteIndex); showDialog = false }, 
+            onDismiss = { showDialog = false }
+        )
     }
     Column(modifier = Modifier.fillMaxSize().padding(15.dp)) {
         Header(title = "Parent/Guardian", onBack = onBack)
@@ -1199,13 +1223,14 @@ fun EditReportScreen(reportList: MutableList<StudentReport>, onCancel: () -> Uni
 
 @Composable
 fun ReportTable(reportList: List<StudentReport>, editable: Boolean) {
+    val headerBlue = Color(0xFF4FC3F7)
     Column(modifier = Modifier.fillMaxWidth().border(1.dp, Color.Black)) {
-        Row(modifier = Modifier.fillMaxWidth().background(Color.LightGray)) {
-            TableCell("Child ID", Modifier.weight(0.5f), isHeader = true)
+        Row(modifier = Modifier.fillMaxWidth().background(headerBlue)) {
+            TableCell("ID", Modifier.weight(0.5f), isHeader = true)
             TableCell("Name", Modifier.weight(1.5f), isHeader = true)
             TableCell("Literacy", Modifier.weight(1f), isHeader = true)
             TableCell("Numeracy", Modifier.weight(1f), isHeader = true)
-            TableCell("SE", Modifier.weight(1f), isHeader = true)
+            TableCell("SS", Modifier.weight(1f), isHeader = true)
             TableCell("PE", Modifier.weight(1f), isHeader = true)
         }
         reportList.forEachIndexed { index, student ->
@@ -1354,7 +1379,7 @@ fun AttendanceTable(attendanceList: List<AttendanceRecord>, editable: Boolean) {
     val headerBlue = Color(0xFF4FC3F7)
     Column(modifier = Modifier.fillMaxWidth().border(1.dp, Color.Black)) {
         Row(modifier = Modifier.fillMaxWidth().background(headerBlue)) {
-            TableCell("Child ID", Modifier.weight(0.5f), isHeader = true)
+            TableCell("ID", Modifier.weight(0.5f), isHeader = true)
             TableCell("Name", Modifier.weight(1.2f), isHeader = true)
             TableCell("Status", Modifier.weight(0.8f), isHeader = true)
             TableCell("Remarks", Modifier.weight(1.5f), isHeader = true)
